@@ -48,6 +48,7 @@ ACTIVADORS_PER_PROJECTE.Correu = [
   { funcio: "comprovarParlaments", tipus: "cada", constant: "PARLAMENTS_INTERVAL_HORES" },
   { funcio: "comprovarSubhastes", tipus: "cada", constant: "SUBHASTES_INTERVAL_HORES" },
   { funcio: "comprovarDadesMunicipals", tipus: "dia", constant: "DM_HORA_CONSULTA" },
+  { funcio: "comprovarDadesIdescat", tipus: "dia", constant: "IDESCAT_HORA_CONSULTA" },   // 29.11.2026: Idescat (EMEX), abans a l'Apps Script amb un Google Sheet
   { funcio: "recordatoriSots25", tipus: "minuts", minuts: 10 }   // recordatori per pujar el resultat del sots-25 (24.10.2026)
 ];
 // Bot d'alertes (projecte alertes): el motor decideix cada mòdul per la seva freqüència.
