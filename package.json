@@ -4,6 +4,8 @@
   "description": "Executor del projecte Correu d'Apps Script a GitHub Actions (La TdG)",
   "dependencies": {
     "@xmldom/xmldom": "^0.8.10",
+    "@mixmark-io/domino": "^2.2.0",
+    "turndown": "^7.2.5",
     "undici": "^6.21.0"
   }
 }

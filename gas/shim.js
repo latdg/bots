@@ -22,6 +22,22 @@ const os = require("os");
 const path = require("path");
 const { DOMParser } = require("@xmldom/xmldom");
 
+// 02.12.2026: lector de pàgines sense Jina (Worker latdg-lector de Cloudflare).
+const TurndownService = require("turndown");
+const domino = require("@mixmark-io/domino");
+const LECTOR_URL = process.env.LECTOR_URL || "https://latdg-lector.ignasicorney.workers.dev/";
+const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat)$/i;
+
+// HTML -> markdown semblant al que tornava Jina (capçalera Title / URL Source).
+function aMarkdownLector(html, origen) {
+  const doc = domino.createDocument(String(html || ""));
+  doc.querySelectorAll("script,style,noscript,svg,iframe,template").forEach(e => e.remove());
+  const titol = ((doc.querySelector("title") || {}).textContent || "").trim();
+  const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
+  const cos = doc.body ? td.turndown(doc.body) : "";
+  return "Title: " + titol + "\n\nURL Source: " + origen + "\n\nMarkdown Content:\n" + cos;
+}
+
 const TZ_SCRIPT = "Europe/Madrid";
 
 function crear(magatzem, opcions) {
@@ -133,7 +149,23 @@ function crear(magatzem, opcions) {
         !Object.keys(capcaleres).some(k => k.toLowerCase() === "authorization")) {
       capcaleres["Authorization"] = "Bearer " + clauJina;
     }
+    // 02.12.2026: sense clau de Jina, les webs de LECTOR_WEBS es llegeixen amb el
+    // Worker latdg-lector de Cloudflare (directament, sense Jina). Si el codi
+    // demanava markdown a Jina (sense «X-Return-Format: html»), la resposta es
+    // passa a markdown aquí mateix (vegeu aMarkdownLector).
+    let lector = null;
+    const mj = String(url).match(/^https?:\/\/r\.jina\.ai\/(https?:\/\/.+)$/i);
+    if (!clauJina && mj) {
+      let host = "";
+      try { host = new URL(mj[1]).hostname; } catch (e) {}
+      if (LECTOR_WEBS.test(host)) {
+        const html = Object.keys(capcaleres).some(k => k.toLowerCase() === "x-return-format" && /html/i.test(capcaleres[k]));
+        lector = { origen: mj[1], markdown: !html };
+        url = LECTOR_URL + "?url=" + encodeURIComponent(mj[1]);
+      }
+    }
     return {
+      lector,
       url: String(url), method: metode, headers: capcaleres,
       bodyB64: cos ? cos.toString("base64") : null,
       followRedirects: o.followRedirects !== false,
@@ -196,6 +228,16 @@ function crear(magatzem, opcions) {
       let k = 0;
       resultat.forEach((r, i) => { if (r === null) resultat[i] = respostes[k++]; });
     }
+    // 02.12.2026: respostes del Worker latdg-lector que el codi esperava en markdown.
+    resultat.forEach((r, i) => {
+      const l = peticions[i].lector;
+      if (!l || !l.markdown || !r || !r.ok || r.status !== 200) return;
+      try {
+        const md = aMarkdownLector(Buffer.from(r.bodyB64 || "", "base64").toString("utf8"), l.origen);
+        resultat[i] = Object.assign({}, r, { bodyB64: Buffer.from(md, "utf8").toString("base64"),
+          headers: Object.assign({}, r.headers, { "Content-Type": "text/plain; charset=utf-8" }) });
+      } catch (e) { /* si falla, es torna l'HTML tal com ha arribat */ }
+    });
     return resultat;
   }
 
@@ -711,4 +753,4 @@ function crear(magatzem, opcions) {
   };
 }
 
-module.exports = { crear, TZ_SCRIPT };
+module.exports = { crear, TZ_SCRIPT, aMarkdownLector };
