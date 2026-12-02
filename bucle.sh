@@ -180,6 +180,17 @@ Si no és cap d'aquestes, se'n poden fer d'altres: la roba del pis de dalt, o ne
     && echo "🧹 Avís de la casa enviat." || echo "⚠️ No s'ha pogut enviar l'avís de la casa."
 }
 
+# VIGILANT DE FONTS (02.12.2026): a les 7 h i a les 19 h revisa els registres i,
+# si alguna font ha fallat repetidament, avisa al bot privat d'infos (vegeu
+# vigilant-fonts.js). Una sola vegada per hora; si tot va bé, no envia res.
+vigilant_fonts() {
+  local h; h=$(date +%-H)
+  [ "$h" -eq 7 ] || [ "$h" -eq 19 ] || return 0
+  [ "$(cat estat/vigilant-fonts-hora.txt 2>/dev/null)" = "$(date +%F-%H)" ] && return 0
+  date +%F-%H > estat/vigilant-fonts-hora.txt
+  node vigilant-fonts.js estat || true
+}
+
 passada() {
   git -C codi pull -q 2>/dev/null || true   # sempre la darrera versió del codi
   node run.js --codi codi/Correu --estat estat || true
@@ -192,6 +203,7 @@ passada() {
   tauler_alertes
   dades_guio
   casa
+  vigilant_fonts
   rm -f estat/diagnosi.txt
   desa
 }
