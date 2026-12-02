@@ -17,7 +17,7 @@ REPO_BOTS="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.gi
 
 rm -rf /tmp/eg /tmp/dg && mkdir -p /tmp/eg /tmp/dg
 node run.js --projecte LaTdG --codi codi/LaTdG --estat /tmp/eg \
-  --funcio prepararDadesGuio --sortida /tmp/dg/dades-guio.json || true
+  --funcio "${FUNCIO_PROVA:-prepararDadesGuio}" --sortida /tmp/dg/dades-guio.json || true
 
 # Registre detallat: només a la branca privada de l'estat (si hi és).
 if [ -d estat ] && [ -f /tmp/eg/registre.txt ]; then

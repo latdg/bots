@@ -229,6 +229,22 @@ function crear(magatzem, opcions) {
       let k = 0;
       resultat.forEach((r, i) => { if (r === null) resultat[i] = respostes[k++]; });
     }
+    // 02.12.2026: Mémora de vegades rebutja el Worker (403) i a la segona va bé.
+    // Les peticions al Worker que tornen 403, 429 o 5xx es repeteixen fins a dues
+    // vegades, d'una en una i amb una pausa.
+    resultat.forEach((r, i) => {
+      if (!peticions[i].lector) return;
+      for (let intent = 1; intent <= 2 && r && r.ok && (r.status === 403 || r.status === 429 || r.status >= 500); intent++) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000 * intent);
+        const fill = spawnSync(process.execPath, [path.join(__dirname, "fetch.mjs")], {
+          input: JSON.stringify([peticions[i]]), maxBuffer: 512 * 1024 * 1024, timeout: 200000, encoding: "utf8"
+        });
+        if (fill.status !== 0) break;
+        estadistiques.peticions++;
+        r = JSON.parse(fill.stdout)[0];
+        resultat[i] = r;
+      }
+    });
     // 02.12.2026: respostes del Worker latdg-lector que el codi esperava en markdown.
     resultat.forEach((r, i) => {
       const l = peticions[i].lector;
