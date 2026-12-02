@@ -27,6 +27,18 @@ const TurndownService = require("turndown");
 const domino = require("@mixmark-io/domino");
 const LECTOR_URL = process.env.LECTOR_URL || "https://latdg-lector.ignasicorney.workers.dev/";
 // Totes les webs que el codi llegia a través de Jina (han de ser també a la llista del Worker).
+// 02.12.2026: les webs de la Bisbal i de Forallac rebutgen el Worker (error 520);
+// aquestes es llegeixen a través del servidor intermediari de Google Translate
+// (translate.goog), que torna l'HTML original.
+const TRADUCTOR_WEBS = /^(www\.)?(labisbal\.cat|forallac\.cat)$/i;
+function urlTraductor(adreca) {
+  const u = new URL(adreca);
+  u.hostname = u.hostname.replace(/^www\./, "").replace(/-/g, "--").replace(/\./g, "-") + ".translate.goog";
+  u.searchParams.set("_x_tr_sl", "auto");
+  u.searchParams.set("_x_tr_tl", "ca");
+  u.searchParams.set("_x_tr_hl", "ca");
+  return u.toString();
+}
 const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat|labisbal\.cat|forallac\.cat|corca\.cat|cmss\.cat|ullastret\.cat|baixemporda\.cat|gavarres\.cat|gerio\.cat|forallac\.eadministracio\.cat|baixemporda\.eadministracio\.cat)$/i;
 
 // HTML -> markdown semblant al que tornava Jina (capçalera Title / URL Source).
@@ -159,10 +171,10 @@ function crear(magatzem, opcions) {
     if (!clauJina && mj) {
       let host = "";
       try { host = new URL(mj[1]).hostname; } catch (e) {}
-      if (LECTOR_WEBS.test(host)) {
+      if (TRADUCTOR_WEBS.test(host) || LECTOR_WEBS.test(host)) {
         const html = Object.keys(capcaleres).some(k => k.toLowerCase() === "x-return-format" && /html/i.test(capcaleres[k]));
         lector = { origen: mj[1], markdown: !html };
-        url = LECTOR_URL + "?url=" + encodeURIComponent(mj[1]);
+        url = TRADUCTOR_WEBS.test(host) ? urlTraductor(mj[1]) : LECTOR_URL + "?url=" + encodeURIComponent(mj[1]);
       }
     }
     return {
