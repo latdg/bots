@@ -147,7 +147,7 @@ function main() {
   if (prova) magatzem.interceptats = magatzem.interceptats || [];
 
   const linies = [];
-  const registre = t => linies.push(`[${new Date().toISOString().slice(11, 19)}] ${t}`);
+  const registre = t => { const l = `[${new Date().toISOString().slice(11, 19)}] ${t}`; linies.push(l); process.stderr.write(l.slice(0, 300) + "\n"); };
   const s = crear(magatzem, { prova, registre });
   Object.assign(globalThis, s.globals);
 

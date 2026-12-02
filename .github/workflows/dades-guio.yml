@@ -1,44 +1,36 @@
-# =============================================================================
-# DADES DEL GUIÓ (a mà) — La TdG · 25.10.2026
-# Prepara ara mateix la premsa i les defuncions del guió i les publica a la
-# branca «dades-guio» (vegeu guio.sh). De matinada ja ho fa el bucle dels bots
-# (5, 6 i 7 h); aquest workflow és per provar-ho o refer-ho quan calgui.
-# SECRET: APPS_SCRIPT_TOKEN (el mateix que els bots)
-# =============================================================================
+# PROVA TEMPORAL (branca prova-goog): MODE PROVA, no envia res ni desa l'estat.
 name: Dades del guió
-
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
-
 jobs:
-  guio:
+  prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
+      TOKEN: ${{ secrets.APPS_SCRIPT_TOKEN }}
       TZ: Europe/Madrid
-      GH_TOKEN: ${{ github.token }}
-      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}   # 02.12.2026: Jina ja no accepta peticions sense clau
+      FORCAR_PROVA: "1"
     steps:
       - uses: actions/checkout@v4
-
-      - name: Codi del projecte LaTdG (repo privat)
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           repository: latdg/apps-script
           token: ${{ secrets.APPS_SCRIPT_TOKEN }}
           path: codi
           sparse-checkout: |
+            Correu
             LaTdG
-
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Dependències
-        run: npm install --no-audit --no-fund --silent
-
-      - name: Preparar i publicar
-        run: ./guio.sh
+      - run: npm install --no-audit --no-fund --silent
+      - run: git clone -q --depth 1 --branch estat-bots "https://x-access-token:${TOKEN}@github.com/latdg/apps-script.git" /tmp/estat
+      - name: Proves
+        run: |
+          node -e 'const f="/tmp/estat/estat.json";const fs=require("fs");const d=JSON.parse(fs.readFileSync(f));d.cache={};fs.writeFileSync(f,JSON.stringify(d))'
+          echo "=== Correu: actualitzarResumPanell"
+          timeout 1200 node run.js --codi codi/Correu --estat /tmp/estat --funcio actualitzarResumPanell 2>&1 | grep -E "^\[" | grep -iE "webs|Ajuntament|HTTP [45]|❌|rror|translate|Jina|Ràdio Capital:|Tauler d'anuncis \[|Govern: TOTAL|Diari de Girona|TV Costa|Gerió|TEMPS|⏱" | grep -v "descartat" | cut -c1-200 | head -70
+          echo "=== Correu: comprovarDefuncionsMati"
+          timeout 600 node run.js --codi codi/Correu --estat /tmp/estat --funcio comprovarDefuncionsMati 2>&1 | grep -E "^\[|✅|❌" | grep -iE "Mémora|Diari|HTTP [45]|❌|✅|rror|defunci" | cut -c1-200 | head -30
+          echo "=== LaTdG: prepararDadesGuio"
+          timeout 1500 node run.js --projecte LaTdG --codi codi/LaTdG --estat /tmp/eg --funcio prepararDadesGuio 2>&1 | grep -E "^\[|✅|❌" | grep -iE "HTTP [45]|❌|✅|rror|Ràdio Capital:|Mémora:|Necrològ|TV Costa|Diari de Girona \(|Gerió Digital: p" | grep -v "descartat" | cut -c1-200 | head -40
