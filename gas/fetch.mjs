@@ -15,6 +15,15 @@ const entrada = JSON.parse(await new Promise(r => {
 // (amb 9 consultes simultànies, les dades obertes de la Generalitat tallaven la connexió).
 setGlobalDispatcher(new Agent({ connect: { timeout: 60000 }, connections: 4 }));
 const insegur = new Agent({ connect: { rejectUnauthorized: false, timeout: 60000 }, connections: 4 });
+// 02.12.2026: Ràdio Capital tarda 15-25 s per article i el guió n'obre uns 70;
+// amb 4 connexions no hi arribaven a temps. Per a aquestes webs lentes, 12.
+const WEBS_LENTES = /(^|\.)radiocapital\.cat$/i;
+const lentes = new Agent({ connect: { timeout: 60000 }, connections: 12 });
+function dispatcher(p, url) {
+  if (p.validateCerts === false) return insegur;
+  try { if (WEBS_LENTES.test(new URL(url).hostname)) return lentes; } catch (e) {}
+  return undefined;
+}
 const TEMPS_MS = 180000;   // algunes consultes de dades obertes triguen més d'un minut
 
 async function una(p) {
@@ -29,7 +38,7 @@ async function una(p) {
     for (let salts = 0; salts < 10; salts++) {
       r = await fetch(url, {
         method, headers: p.headers || {}, body: ["GET", "HEAD"].includes(method) ? undefined : body,
-        redirect: "manual", signal: ctrl.signal, dispatcher: p.validateCerts === false ? insegur : undefined
+        redirect: "manual", signal: ctrl.signal, dispatcher: dispatcher(p, url)
       });
       const loc = r.headers.get("location");
       if (p.followRedirects === false || ![301, 302, 303, 307, 308].includes(r.status) || !loc) break;
