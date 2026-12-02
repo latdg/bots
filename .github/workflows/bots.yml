@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 350
     env:
       TOKEN: ${{ secrets.APPS_SCRIPT_TOKEN }}
+      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}   # 02.12.2026: Jina ja no accepta peticions sense clau
       TZ: Europe/Madrid
     steps:
       - uses: actions/checkout@v4

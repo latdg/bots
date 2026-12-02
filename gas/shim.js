@@ -126,6 +126,13 @@ function crear(magatzem, opcions) {
     if (!Object.keys(capcaleres).some(k => k.toLowerCase() === "user-agent")) {
       capcaleres["User-Agent"] = "Mozilla/5.0 (compatible; Google-Apps-Script; beanserver; +https://script.google.com; id: UAEmdDd8)";
     }
+    // 02.12.2026: Jina (r.jina.ai) respon HTTP 401 a les peticions sense clau que
+    // arriben de GitHub. Si hi ha el secret JINA_API_KEY, s'hi afegeix la clau.
+    const clauJina = process.env.JINA_API_KEY;
+    if (clauJina && /^https?:\/\/r\.jina\.ai\//i.test(String(url)) &&
+        !Object.keys(capcaleres).some(k => k.toLowerCase() === "authorization")) {
+      capcaleres["Authorization"] = "Bearer " + clauJina;
+    }
     return {
       url: String(url), method: metode, headers: capcaleres,
       bodyB64: cos ? cos.toString("base64") : null,
