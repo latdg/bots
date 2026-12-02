@@ -22,6 +22,23 @@ const os = require("os");
 const path = require("path");
 const { DOMParser } = require("@xmldom/xmldom");
 
+// 02.12.2026: lector de pàgines sense Jina (Worker latdg-lector de Cloudflare).
+const TurndownService = require("turndown");
+const domino = require("@mixmark-io/domino");
+const LECTOR_URL = process.env.LECTOR_URL || "https://latdg-lector.ignasicorney.workers.dev/";
+// Totes les webs que el codi llegia a través de Jina (han de ser també a la llista del Worker).
+const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat|labisbal\.cat|forallac\.cat|corca\.cat|cmss\.cat|ullastret\.cat|baixemporda\.cat|gavarres\.cat|gerio\.cat|forallac\.eadministracio\.cat|baixemporda\.eadministracio\.cat)$/i;
+
+// HTML -> markdown semblant al que tornava Jina (capçalera Title / URL Source).
+function aMarkdownLector(html, origen) {
+  const doc = domino.createDocument(String(html || ""));
+  doc.querySelectorAll("script,style,noscript,svg,iframe,template").forEach(e => e.remove());
+  const titol = ((doc.querySelector("title") || {}).textContent || "").trim();
+  const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
+  const cos = doc.body ? td.turndown(doc.body) : "";
+  return "Title: " + titol + "\n\nURL Source: " + origen + "\n\nMarkdown Content:\n" + cos;
+}
+
 const TZ_SCRIPT = "Europe/Madrid";
 
 function crear(magatzem, opcions) {
@@ -133,7 +150,23 @@ function crear(magatzem, opcions) {
         !Object.keys(capcaleres).some(k => k.toLowerCase() === "authorization")) {
       capcaleres["Authorization"] = "Bearer " + clauJina;
     }
+    // 02.12.2026: sense clau de Jina, les webs de LECTOR_WEBS es llegeixen amb el
+    // Worker latdg-lector de Cloudflare (directament, sense Jina). Si el codi
+    // demanava markdown a Jina (sense «X-Return-Format: html»), la resposta es
+    // passa a markdown aquí mateix (vegeu aMarkdownLector).
+    let lector = null;
+    const mj = String(url).match(/^https?:\/\/r\.jina\.ai\/(https?:\/\/.+)$/i);
+    if (!clauJina && mj) {
+      let host = "";
+      try { host = new URL(mj[1]).hostname; } catch (e) {}
+      if (LECTOR_WEBS.test(host)) {
+        const html = Object.keys(capcaleres).some(k => k.toLowerCase() === "x-return-format" && /html/i.test(capcaleres[k]));
+        lector = { origen: mj[1], markdown: !html };
+        url = LECTOR_URL + "?url=" + encodeURIComponent(mj[1]);
+      }
+    }
     return {
+      lector,
       url: String(url), method: metode, headers: capcaleres,
       bodyB64: cos ? cos.toString("base64") : null,
       followRedirects: o.followRedirects !== false,
@@ -196,6 +229,33 @@ function crear(magatzem, opcions) {
       let k = 0;
       resultat.forEach((r, i) => { if (r === null) resultat[i] = respostes[k++]; });
     }
+    // 02.12.2026: Mémora de vegades rebutja el Worker (403) i a la segona va bé.
+    // Les peticions al Worker que tornen 403, 429 o 5xx es repeteixen fins a dues
+    // vegades, d'una en una i amb una pausa.
+    resultat.forEach((r, i) => {
+      if (!peticions[i].lector) return;
+      const noPermesa = x => x && x.status === 403 && Buffer.from(x.bodyB64 || "", "base64").toString("utf8").startsWith("Web no permesa");
+      for (let intent = 1; intent <= 2 && r && r.ok && (r.status === 403 || r.status === 429 || r.status >= 500) && !noPermesa(r); intent++) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000 * intent);
+        const fill = spawnSync(process.execPath, [path.join(__dirname, "fetch.mjs")], {
+          input: JSON.stringify([peticions[i]]), maxBuffer: 512 * 1024 * 1024, timeout: 200000, encoding: "utf8"
+        });
+        if (fill.status !== 0) break;
+        estadistiques.peticions++;
+        r = JSON.parse(fill.stdout)[0];
+        resultat[i] = r;
+      }
+    });
+    // 02.12.2026: respostes del Worker latdg-lector que el codi esperava en markdown.
+    resultat.forEach((r, i) => {
+      const l = peticions[i].lector;
+      if (!l || !l.markdown || !r || !r.ok || r.status !== 200) return;
+      try {
+        const md = aMarkdownLector(Buffer.from(r.bodyB64 || "", "base64").toString("utf8"), l.origen);
+        resultat[i] = Object.assign({}, r, { bodyB64: Buffer.from(md, "utf8").toString("base64"),
+          headers: Object.assign({}, r.headers, { "Content-Type": "text/plain; charset=utf-8" }) });
+      } catch (e) { /* si falla, es torna l'HTML tal com ha arribat */ }
+    });
     return resultat;
   }
 
@@ -711,4 +771,4 @@ function crear(magatzem, opcions) {
   };
 }
 
-module.exports = { crear, TZ_SCRIPT };
+module.exports = { crear, TZ_SCRIPT, aMarkdownLector };
