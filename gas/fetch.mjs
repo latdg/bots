@@ -68,5 +68,19 @@ async function ambReintent(p) {
   return r;
 }
 
-const sortida = await Promise.all(entrada.map(ambReintent));
-process.stdout.write(JSON.stringify(sortida));
+// 02.12.2026: límit per a tot el paquet. shim.js mata aquest procés als 400 s i
+// abans es perdien totes les respostes (p. ex. els 70 articles de Ràdio Capital
+// quan la web va lenta). Ara, als 330 s es tornen les que ja han arribat i les
+// que falten surten com a HTTP 504 (amb muteHttpExceptions, el codi les descarta).
+const LIMIT_PAQUET_MS = 330000;
+const limit = new Promise(res => setTimeout(res, LIMIT_PAQUET_MS, "límit"));
+const fetes = new Array(entrada.length).fill(null);
+await Promise.race([
+  Promise.all(entrada.map((p, i) => ambReintent(p).then(r => { fetes[i] = r; }))),
+  limit
+]);
+const sortida = fetes.map((r, i) => r || {
+  ok: true, status: 504, headers: { "Content-Type": "text/plain" },
+  bodyB64: Buffer.from("Temps esgotat (límit del paquet de peticions)").toString("base64"), url: entrada[i].url
+});
+process.stdout.write(JSON.stringify(sortida), () => process.exit(0));
