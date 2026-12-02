@@ -147,7 +147,11 @@ function main() {
   if (prova) magatzem.interceptats = magatzem.interceptats || [];
 
   const linies = [];
-  const registre = t => linies.push(`[${new Date().toISOString().slice(11, 19)}] ${t}`);
+  const registre = t => {
+    const l = `[${new Date().toISOString().slice(11, 19)}] ${t}`;
+    linies.push(l);
+    if (process.env.REGISTRE_VIU === "1") process.stderr.write(l.slice(0, 300) + "\n");   // 02.12.2026: per diagnosticar
+  };
   const s = crear(magatzem, { prova, registre });
   Object.assign(globalThis, s.globals);
 

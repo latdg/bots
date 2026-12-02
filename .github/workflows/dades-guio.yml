@@ -20,7 +20,8 @@ jobs:
     env:
       TZ: Europe/Madrid
       GH_TOKEN: ${{ github.token }}
-      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}   # 02.12.2026: Jina ja no accepta peticions sense clau
+      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+      REGISTRE_VIU: "1"   # NOMÉS A LA BRANCA DE PROVA   # 02.12.2026: Jina ja no accepta peticions sense clau
     steps:
       - uses: actions/checkout@v4
 

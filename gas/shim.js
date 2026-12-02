@@ -26,7 +26,8 @@ const { DOMParser } = require("@xmldom/xmldom");
 const TurndownService = require("turndown");
 const domino = require("@mixmark-io/domino");
 const LECTOR_URL = process.env.LECTOR_URL || "https://latdg-lector.ignasicorney.workers.dev/";
-const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat)$/i;
+// Totes les webs que el codi llegia a través de Jina (han de ser també a la llista del Worker).
+const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat|labisbal\.cat|forallac\.cat|corca\.cat|cmss\.cat|ullastret\.cat|baixemporda\.cat|gavarres\.cat|gerio\.cat|forallac\.eadministracio\.cat|baixemporda\.eadministracio\.cat)$/i;
 
 // HTML -> markdown semblant al que tornava Jina (capçalera Title / URL Source).
 function aMarkdownLector(html, origen) {
