@@ -39,6 +39,24 @@ function urlTraductor(adreca) {
   u.searchParams.set("_x_tr_hl", "ca");
   return u.toString();
 }
+// 03.12.2026: la pàgina que torna translate.goog porta els enllaços reescrits cap
+// a «labisbal-cat.translate.goog/...?_x_tr_sl=...». Abans de donar-la al codi,
+// es tornen a l'adreça original (https://www.labisbal.cat/...), perquè els
+// missatges i la memòria de vistes facin servir l'enllaç bo.
+function hostOriginalTraductor(h) {
+  const host = String(h).toLowerCase().replace(/--/g, "\u0000").replace(/-/g, ".").replace(/\u0000/g, "-");
+  return TRADUCTOR_WEBS.test(host) && !/^www\./.test(host) ? "www." + host : host;
+}
+function desferTraductor(text) {
+  return String(text).replace(/https?:\/\/([a-z0-9-]+)\.translate\.goog(\/[^\s"'<>]*)?/gi, (tot, h, cami) => {
+    let c = String(cami || "/")
+      .replace(/(\?|&amp;|&)_x_tr_[a-z_]+=[^&#"'<>\s]*/gi, "$1")
+      .replace(/\?(?:&amp;|&)+/, "?")
+      .replace(/(?:&amp;|&)+(?=&amp;|&|#|$)/g, "")
+      .replace(/\?(?=#|$)/, "");
+    return "https://" + hostOriginalTraductor(h) + c;
+  });
+}
 const LECTOR_WEBS = /^(www\.)?(memora\.es|diaridegirona\.cat|tvcostabrava\.com|govern\.cat|labisbal\.cat|forallac\.cat|corca\.cat|cmss\.cat|ullastret\.cat|baixemporda\.cat|gavarres\.cat|gerio\.cat|forallac\.eadministracio\.cat|baixemporda\.eadministracio\.cat)$/i;
 
 // HTML -> markdown semblant al que tornava Jina (capçalera Title / URL Source).
@@ -61,6 +79,23 @@ function crear(magatzem, opcions) {
   magatzem.drive = magatzem.drive || {};
   magatzem.fulls = magatzem.fulls || {};
   magatzem.interceptats = magatzem.interceptats || [];
+  // 03.12.2026: les notícies vistes entre el 02.12 i el 03.12 es van desar amb
+  // l'enllaç de translate.goog; s'hi afegeix també l'enllaç original perquè no
+  // es tornin a enviar ara que els enllaços surten bé.
+  try {
+    const CLAU_VISTES = "PREMSA_INSTANT_URLS_VISTES_V2";
+    const brut = magatzem.props[CLAU_VISTES];
+    if (brut && brut.indexOf("translate.goog") !== -1) {
+      const v = JSON.parse(brut);
+      let afegides = 0;
+      Object.keys(v).forEach(k => {
+        if (k.indexOf("translate.goog") === -1) return;
+        const nova = desferTraductor(k);
+        if (!v[nova]) { v[nova] = true; afegides++; }
+      });
+      if (afegides) magatzem.props[CLAU_VISTES] = JSON.stringify(v);
+    }
+  } catch (e) { /* memòria de vistes il·legible: no es toca */ }
   const estadistiques = { peticions: 0, interceptades: 0 };
 
   // ---------------------------------------------------------------------------
@@ -173,7 +208,7 @@ function crear(magatzem, opcions) {
       try { host = new URL(mj[1]).hostname; } catch (e) {}
       if (TRADUCTOR_WEBS.test(host) || LECTOR_WEBS.test(host)) {
         const html = Object.keys(capcaleres).some(k => k.toLowerCase() === "x-return-format" && /html/i.test(capcaleres[k]));
-        lector = { origen: mj[1], markdown: !html };
+        lector = { origen: mj[1], markdown: !html, traductor: TRADUCTOR_WEBS.test(host) };
         url = TRADUCTOR_WEBS.test(host) ? urlTraductor(mj[1]) : LECTOR_URL + "?url=" + encodeURIComponent(mj[1]);
       }
     }
@@ -257,6 +292,15 @@ function crear(magatzem, opcions) {
         r = JSON.parse(fill.stdout)[0];
         resultat[i] = r;
       }
+    });
+    // 03.12.2026: enllaços de translate.goog -> adreça original.
+    resultat.forEach((r, i) => {
+      const l = peticions[i].lector;
+      if (!l || !l.traductor || !r || !r.ok || !r.bodyB64) return;
+      try {
+        const net = desferTraductor(Buffer.from(r.bodyB64, "base64").toString("utf8"));
+        resultat[i] = Object.assign({}, r, { bodyB64: Buffer.from(net, "utf8").toString("base64") });
+      } catch (e) { /* si falla, es torna tal com ha arribat */ }
     });
     // 02.12.2026: respostes del Worker latdg-lector que el codi esperava en markdown.
     resultat.forEach((r, i) => {
