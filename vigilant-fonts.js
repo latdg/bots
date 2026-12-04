@@ -44,6 +44,8 @@ function font(text) {
   t = t.replace(/\[[^\]]*\]/g, "").replace(/https?:\/\/\S+/g, "");
   const m = t.match(/^Error webs municipals \(([^)]+)\)/);
   if (m) return m[1];
+  // 04.12.2026: «DOGC GLOBAL [terme] pàgina 1 HTTP 503» -> «DOGC GLOBAL» (la línia no porta dos punts).
+  t = t.split(/\s+(?:pàgina \d+|HTTP)\b/)[0];
   return t.split(/:|\s\(|\s\|/)[0].replace(/\s+Jina(\s+HTTP)?$/, "").replace(/\s+/g, " ").trim() || "Altres";
 }
 
