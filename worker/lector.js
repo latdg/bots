@@ -15,7 +15,8 @@ const PERMESOS = [
   "gavarres.cat",
   "gerio.cat",
   "forallac.eadministracio.cat",
-  "baixemporda.eadministracio.cat"
+  "baixemporda.eadministracio.cat",
+  "laguait.cat"            // 14.12.2026: cercador de l'hemeroteca (Google no hi arriba)
 ];
 
 function permesa(host) {
@@ -41,9 +42,13 @@ export default {
         "Accept-Language": "ca-ES,ca;q=0.9,es;q=0.8"
       }
     });
+    // 14.12.2026: es passa també el total de resultats de WordPress (cercador de l'hemeroteca)
+    const capcaleres = { "Content-Type": "text/html; charset=utf-8" };
+    const totalWp = r.headers.get("X-WP-Total");
+    if (totalWp) capcaleres["X-WP-Total"] = totalWp;
     return new Response(await r.text(), {
       status: r.status,
-      headers: { "Content-Type": "text/html; charset=utf-8" }
+      headers: capcaleres
     });
   }
 };
