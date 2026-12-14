@@ -549,7 +549,7 @@ function crear(magatzem, opcions) {
     };
     return {
       get: k => viu(k),
-      put(k, v, seg) { c[k] = { v: String(v), fi: Date.now() + Math.min(21600, seg || 600) * 1000 }; },
+      put(k, v, seg) { c[k] = { v: String(v), fi: Date.now() + Math.min(43200, seg || 600) * 1000 }; },   // 14.12.2026: fins a 12 h (Apps Script, 6 h)
       remove(k) { delete c[k]; },
       getAll(ks) { const o = {}; ks.forEach(k => { const v = viu(k); if (v !== null) o[k] = v; }); return o; },
       putAll(o, seg) { Object.keys(o).forEach(k => this.put(k, o[k], seg)); },
