@@ -59,6 +59,9 @@ EQUIPS = {
     "monells_b": {"nom": "Monells B", "grup": "58161893", "codi": "54312692"},
     "la_pera_femeni": {"nom": "La Pera femení", "grup": "58162320", "codi": "15549744"},
 }
+SOTS25_EQUIP = "sol_girones_sots25"                  # 19.12.2026: resultat del sots-25 pel bot
+SOTS25_NOM = "SOL GIRONÈS BISBAL BÀSQUET SOTS-25"
+SOTS25_CAPCALERA = "🏀 SOTS-25"                      # recordatori de RecordatoriSots25.js
 DIES = ["dl", "dt", "dc", "dj", "dv", "ds", "dg"]
 DIVENDRES_HORA = 17
 LLISTA_HORA_LIMIT = 19              # divendres: la llista surt igualment a aquesta hora
@@ -683,8 +686,11 @@ class Bot:
                 return self.divendres(forcat=True)
             return self.tg.envia("Aquest bot et pregunta pels partits de futbol (divendres i dia de partit) i desa el "
                                  "fitxer futbol-tdg.json del marcador de la FCF.\n/futbol: partits fins diumenge.")
+        resposta_a = m.get("reply_to_message") or {}
+        if (resposta_a.get("text") or "").lstrip().startswith(SOTS25_CAPCALERA):   # 19.12.2026
+            return self.sots25_resposta(text, resposta_a)
         preg = None
-        resp = str((m.get("reply_to_message") or {}).get("message_id") or "")
+        resp = str(resposta_a.get("message_id") or "")
         if resp in self.estat["preguntes"]:
             preg = self.estat["preguntes"][resp]
         else:
@@ -768,6 +774,12 @@ class Bot:
         if op == "descarta":
             acc["fet"] = True
             return self.tg.edita(missatge_id, text_original + "\n\n✖️ Descartat.")
+        if op == "sots25":   # 19.12.2026: resultat del sots-25 femení
+            return self.sots25_desa(acc, missatge_id, text_original)
+        if op == "sots25_torna":
+            acc["fet"] = True
+            return self.tg.edita(missatge_id, text_original.replace("És correcte?", "").rstrip() +
+                                 "\n↩️ Torna a respondre al recordatori amb el marcador, el local primer.")
         if op == "desa_fcf":
             try:
                 f = json.loads(self.tg.baixa(acc["file_id"]).decode("utf-8"))
@@ -838,6 +850,68 @@ class Bot:
                 avis = "\nEl bot de La Torre de Guaita el publicarà al canal en el proper quart d'hora."
             return self.tg.edita(missatge_id, text_original.replace("És correcte?", "").rstrip() +
                                  "\n✅ Desat al tauler i al guió." + avis)
+
+    # ---- sots-25 femení (19.12.2026) ----
+    # El recordatori «🏀 SOTS-25: JA POTS PUJAR EL RESULTAT» l'envia l'Apps
+    # Script (RecordatoriSots25.js). Si s'hi respon amb el marcador (el local
+    # primer, «71-64»), es desa a dades/esports-manual.json com si s'hagués
+    # entrat a la pàgina d'esports: el tauler es regenera i el bot d'esports el
+    # publica al canal de La Torre de Guaita.
+    def sots25_partit(self, text_recordatori):
+        esports = self.dades_esports(True) or {}
+        equip = next((e for e in esports.get("equips", []) if e.get("id") == SOTS25_EQUIP), None)
+        if not equip:
+            return None
+        jornada = re.search(r"Jornada\s+(\S+)", text_recordatori)
+        jornada = jornada.group(1) if jornada else ""
+        avui = ara().date()
+        dies = {avui.isoformat(), (avui - dt.timedelta(days=1)).isoformat()}
+        candidats = [p for p in equip.get("partits", []) if p.get("manual") and p.get("data") in dies]
+        if jornada:
+            amb_jornada = [p for p in candidats if str(p.get("jornada") or "") == jornada]
+            candidats = amb_jornada or candidats
+        candidats = [p for p in candidats if _norm(p.get("rival", "")) in _norm(text_recordatori)] or candidats
+        return candidats[0] if len(candidats) == 1 else None
+
+    def sots25_resposta(self, text, recordatori):
+        p = self.sots25_partit(recordatori.get("text") or "")
+        if not p:
+            return self.tg.envia("No trobo el partit del sots-25 d'avui o d'ahir al tauler. "
+                                 "Entra el resultat a la pàgina d'esports: " + PAGINA)
+        if p.get("resultat"):
+            return self.tg.envia(f"Aquest partit ja té resultat al tauler ({p['resultat']}). "
+                                 "Si cal corregir-lo, fes-ho a la pàgina d'esports: " + PAGINA)
+        marcador = llegeix_marcador(text)
+        if not marcador:
+            return self.tg.envia("No l'entenc. Escriu només el marcador, el local primer: p. ex. 71-64.")
+        gl, gv = marcador
+        local = p.get("localVisitant") == "Local"
+        local_nom, visit_nom = (SOTS25_NOM, p.get("rival", "")) if local else (p.get("rival", ""), SOTS25_NOM)
+        self.tg.envia(f"🏀 {local_nom} {gl} - {gv} {visit_nom}\nÉs correcte?", botons=[[
+            {"text": "✅ Publica", "callback_data": self.accio(op="sots25", id=p.get("idFont"), gl=gl, gv=gv)},
+            {"text": "↩️ Torna-hi", "callback_data": self.accio(op="sots25_torna")}]],
+            respon_a=recordatori.get("message_id"))
+
+    def sots25_desa(self, acc, missatge_id, text_original):
+        gl, gv = int(acc["gl"]), int(acc["gv"])
+        trobat = {"p": None}
+
+        def canvi(man):
+            for p in ((man.get("equips") or {}).get(SOTS25_EQUIP) or {}).get("partits", []):
+                if str(p.get("id")) == str(acc.get("id")):
+                    nostres, seus = (gl, gv) if p.get("localVisitant") == "Local" else (gv, gl)
+                    p["resultat"] = f"{nostres} - {seus}"
+                    trobat["p"] = p
+                    return True
+            return False
+        modifica(self.gh, TAULER, F_MANUAL, canvi, "Sots-25 femení: resultat entrat al bot latdg_infos")
+        if not trobat["p"]:
+            return self.tg.envia("❌ No he trobat el partit a les dades del tauler. Entra el resultat a la pàgina "
+                                 "d'esports: " + PAGINA)
+        acc["fet"] = True
+        return self.tg.edita(missatge_id, text_original.replace("És correcte?", "").rstrip() +
+                             "\n✅ Desat al tauler i al guió. El bot de La Torre de Guaita el publicarà al canal "
+                             "d'aquí a uns minuts.")
 
     def tanca_preguntes(self, clau, tipus):
         for q in self.estat["preguntes"].values():
