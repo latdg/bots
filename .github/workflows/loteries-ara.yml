@@ -1,49 +1,33 @@
-# =============================================================================
-# LOTERIES ARA — La TdG · 22.12.2026
-# Torna a passar LoteriesLaTdG.ps1 a demanda (p. ex. el dia de la Grossa de
-# Nadal, quan la passada de les 7 h és anterior al sorteig). No toca el bucle
-# dels bots ni en desa l'estat: només el llegeix (branca estat-bots).
-# Primer llista tots els premis i on s'han venut (-Prova); després fa la passada
-# real, que avisa al bot d'infos si hi ha premi a la zona i posa l'hora al panell.
-# =============================================================================
 name: Loteries ara
 on:
   workflow_dispatch:
-concurrency:
-  group: loteries-ara
 permissions:
   contents: read
 jobs:
-  loteries:
+  diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     env:
       TZ: Europe/Madrid
     steps:
-      - uses: actions/checkout@v4
-      - name: Estat (només lectura)
-        uses: actions/checkout@v4
-        with:
-          repository: latdg/apps-script
-          ref: estat-bots
-          token: ${{ secrets.APPS_SCRIPT_TOKEN }}
-          path: estat
-          persist-credentials: false
-      - name: Loteries
+      - name: Diagnosi
         run: |
-          set -u
-          mkdir -p estat/ps /tmp/ps-cfg && chmod 700 /tmp/ps-cfg
-          mode=$(node -e '
-            const fs=require("fs"); const e=JSON.parse(fs.readFileSync("estat/props.json","utf8")); const p=e.props||{};
-            fs.writeFileSync("/tmp/ps-cfg/config.json", JSON.stringify({token:p.TELEGRAM_BOT_TOKEN_INFOS||"", chat_id:p.TELEGRAM_CHAT_ID_INFOS||""}), {mode:0o600});
-            fs.writeFileSync("/tmp/ps-cfg/panell.txt", p.GITHUB_TOKEN_PANELL||"", {mode:0o600});
-            console.log(e.mode==="real" ? "real" : "prova");')
-          export NAVEGADOR="$PWD/ps/navegador.sh" LATDG_CARPETA="$PWD/estat/ps" \
-                 LATDG_CONFIG=/tmp/ps-cfg/config.json LATDG_TOKEN_PANELL=/tmp/ps-cfg/panell.txt
-          net() { sed -uE 's#bot[0-9]+:[A-Za-z0-9_-]+#bot***#g'; }
-          echo "### Tots els premis"
-          pwsh -NoProfile -File ps/LoteriesLaTdG.ps1 -Prova 2>&1 | net
-          [ "$mode" = real ] || { echo "Mode prova: no es fa la passada real."; exit 0; }
-          [ -f estat/ps/loteries-vistos.json ] || { echo "Falta la memòria de vistos: no es fa la passada real."; exit 1; }
-          echo "### Passada real"
-          pwsh -NoProfile -File ps/LoteriesLaTdG.ps1 2>&1 | net
+          V=$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+)+')
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$V Safari/537.36 Edg/$V"
+          g() { timeout 60 google-chrome --no-sandbox --headless=new --disable-gpu --disable-blink-features=AutomationControlled --user-agent="$UA" --dump-dom "$1" 2>/dev/null || true; }
+          B=https://www.loteriasyapuestas.es
+          g "$B/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva=20261215&fechaFinInclusiva=20261222" > a.html
+          python3 - <<'P'
+          import re,html,json
+          t=open('a.html').read(); m=re.search(r'<pre[^>]*>([\s\S]*?)</pre>',t)
+          d=json.loads(html.unescape(m.group(1))) if m else []
+          print('N',len(d), '' if m else t[:500])
+          for s in d:
+              print('SORTEIG',s.get('fecha_sorteo'),s.get('id_sorteo'),s.get('nombre'),sorted(s))
+              print('REL',json.dumps(s.get('contenidosRelacionados'),ensure_ascii=False)[:2500])
+              print('TOT',json.dumps(s,ensure_ascii=False)[:2500])
+          P
+          for p in resultados/loteria-nacional resultados/loteria-navidad loteria-navidad; do
+            echo "--- $p"; g "$B/es/$p" > n.html; wc -c n.html; grep -oE '<title>[^<]*' n.html | head -2
+            grep -oE '(href|src)="[^"]*(premio|venta|avidad)[^"]*"' n.html | sort -u | head -40 || true
+          done
