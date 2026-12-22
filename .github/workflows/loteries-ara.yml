@@ -25,21 +25,22 @@ jobs:
           def txt(t):
               t=re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>',' ',t); return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',t)))
           print('N inici')
-          d=j(B+"/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva=20261015&fechaFinInclusiva=20261222")
-          if isinstance(d,list):
+          def punts(t):
+              return [html.unescape(x).strip() for x in re.findall(r'Punto de Venta:\s*<a[^>]*>([^<]+)</a>',t,re.I)]
+          for a,b in (("20251220","20251223"),("20241221","20241223"),("20260105","20260107")):
+              d=j(B+f"/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva={a}&fechaFinInclusiva={b}")
+              if not isinstance(d,list): print(a,d); continue
               for s in d:
-                  r=(s.get('contenidosRelacionados') or {})
-                  print(s['fecha_sorteo'],s['id_sorteo'],s['nombre'],'V',s.get('mostrarVentas'),[n.get('urlContenido') for n in r.get('noticias',[]) if 'remio Auto' in (n.get('tituloRelacion') or '')], len(r.get('puntosDeVenta') or []))
-          else: print(d)
-          for q in ["buscadorSorteos?game_id=LNAC&celebrados=false&fechaInicioInclusiva=20261220&fechaFinInclusiva=20261224","proximosv3?game_id=LNAC&num=3"]:
-              x=j(B+"/servicios/"+q); print('Q',q, [(s.get('fecha_sorteo') or s.get('fecha'),s.get('id_sorteo') or s.get('cdc'),s.get('nombre'),s.get('estado')) for s in x][:4] if isinstance(x,list) else x)
-          for i in ["1331909101","1331909102"]:
-              t=g(B+"/es/loteria%2Dnacional/ventas?drawId="+i); T=txt(t); k=T.lower().find('venta')
-              print('VENTAS',i,len(t),re.findall(r'<title>([^<]*)',t)[:1]); print(T[:200],'...',T[max(0,k-200):k+2500])
-              print('SERVEIS',sorted(set(re.findall(r'/servicios/[A-Za-z0-9_/?=&%.-]+',t)))[:30])
-              print('JS',[u for u in re.findall(r'src="([^"]+\.js[^"]*)"',t)][:25])
-          t=g(B+"/es/loteria-nacional/resultados/loteria-nacional-premios-mayores-del-sorteo-del-17-de-diciembre-de-2026")
-          print('NOTA',len(t)); T=txt(t); k=T.find('12714'); print(T[max(0,k-300):k+2000])
-          t=g(B+"/es"); print('HOME',sorted(set(u for u in re.findall(r'href="([^"]+)"',t) if re.search('avidad',u)))[:20])
+                  r=s.get('contenidosRelacionados') or {}
+                  print('SORTEIG',s['fecha_sorteo'],s['id_sorteo'],s['nombre'],'PV',len(r.get('puntosDeVenta') or []))
+                  for n in r.get('noticias',[]):
+                      u=n.get('urlContenido'); print('  -',n.get('tituloRelacion'),'|',n.get('tituloContenido'),'|',u)
+                      if u and u.startswith('/premios/'):
+                          t=g(B+'/es'+u); p=punts(t); print('     bytes',len(t),'punts',len(p),p[:3],'GIRONA',[x for x in p if 'GIRONA' in x.upper()][:6])
+                  for n in (r.get('documentos') or []): print('  DOC',n.get('tituloContenido'),n.get('urlContenido'))
+          x=j(B+"/servicios/buscadorSorteos?game_id=LNAC&celebrados=false&fechaInicioInclusiva=20261222&fechaFinInclusiva=20261222")
+          print('NADAL26',json.dumps(x,ensure_ascii=False)[:3000])
+          print('JS',g(B+'/f/loterias/estaticos/js/ventas_y_consignacion.js')[:200])
+          t=g(B+'/f/loterias/estaticos/js/ventas_y_consignacion.js'); print('URLS',sorted(set(re.findall(r'["\'`]([^"\'`\s]*servicios[^"\'`\s]*)',html.unescape(t)))))
           P
           python3 d.py
