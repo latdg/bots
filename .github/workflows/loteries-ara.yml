@@ -1,0 +1,49 @@
+# =============================================================================
+# LOTERIES ARA — La TdG · 22.12.2026
+# Torna a passar LoteriesLaTdG.ps1 a demanda (p. ex. el dia de la Grossa de
+# Nadal, quan la passada de les 7 h és anterior al sorteig). No toca el bucle
+# dels bots ni en desa l'estat: només el llegeix (branca estat-bots).
+# Primer llista tots els premis i on s'han venut (-Prova); després fa la passada
+# real, que avisa al bot d'infos si hi ha premi a la zona i posa l'hora al panell.
+# =============================================================================
+name: Loteries ara
+on:
+  workflow_dispatch:
+concurrency:
+  group: loteries-ara
+permissions:
+  contents: read
+jobs:
+  loteries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Europe/Madrid
+    steps:
+      - uses: actions/checkout@v4
+      - name: Estat (només lectura)
+        uses: actions/checkout@v4
+        with:
+          repository: latdg/apps-script
+          ref: estat-bots
+          token: ${{ secrets.APPS_SCRIPT_TOKEN }}
+          path: estat
+          persist-credentials: false
+      - name: Loteries
+        run: |
+          set -u
+          mkdir -p estat/ps /tmp/ps-cfg && chmod 700 /tmp/ps-cfg
+          mode=$(node -e '
+            const fs=require("fs"); const e=JSON.parse(fs.readFileSync("estat/props.json","utf8")); const p=e.props||{};
+            fs.writeFileSync("/tmp/ps-cfg/config.json", JSON.stringify({token:p.TELEGRAM_BOT_TOKEN_INFOS||"", chat_id:p.TELEGRAM_CHAT_ID_INFOS||""}), {mode:0o600});
+            fs.writeFileSync("/tmp/ps-cfg/panell.txt", p.GITHUB_TOKEN_PANELL||"", {mode:0o600});
+            console.log(e.mode==="real" ? "real" : "prova");')
+          export NAVEGADOR="$PWD/ps/navegador.sh" LATDG_CARPETA="$PWD/estat/ps" \
+                 LATDG_CONFIG=/tmp/ps-cfg/config.json LATDG_TOKEN_PANELL=/tmp/ps-cfg/panell.txt
+          net() { sed -uE 's#bot[0-9]+:[A-Za-z0-9_-]+#bot***#g'; }
+          echo "### Tots els premis"
+          pwsh -NoProfile -File ps/LoteriesLaTdG.ps1 -Prova 2>&1 | net
+          [ "$mode" = real ] || { echo "Mode prova: no es fa la passada real."; exit 0; }
+          [ -f estat/ps/loteries-vistos.json ] || { echo "Falta la memòria de vistos: no es fa la passada real."; exit 1; }
+          echo "### Passada real"
+          pwsh -NoProfile -File ps/LoteriesLaTdG.ps1 2>&1 | net
