@@ -25,22 +25,26 @@ jobs:
           def txt(t):
               t=re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>',' ',t); return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',t)))
           print('N inici')
-          def punts(t):
-              return [html.unescape(x).strip() for x in re.findall(r'Punto de Venta:\s*<a[^>]*>([^<]+)</a>',t,re.I)]
-          for a,b in (("20251220","20251223"),("20241221","20241223"),("20260105","20260107")):
-              d=j(B+f"/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva={a}&fechaFinInclusiva={b}")
-              if not isinstance(d,list): print(a,d); continue
-              for s in d:
-                  r=s.get('contenidosRelacionados') or {}
-                  print('SORTEIG',s['fecha_sorteo'],s['id_sorteo'],s['nombre'],'PV',len(r.get('puntosDeVenta') or []))
-                  for n in r.get('noticias',[]):
-                      u=n.get('urlContenido'); print('  -',n.get('tituloRelacion'),'|',n.get('tituloContenido'),'|',u)
-                      if u and u.startswith('/premios/'):
-                          t=g(B+'/es'+u); p=punts(t); print('     bytes',len(t),'punts',len(p),p[:3],'GIRONA',[x for x in p if 'GIRONA' in x.upper()][:6])
-                  for n in (r.get('documentos') or []): print('  DOC',n.get('tituloContenido'),n.get('urlContenido'))
-          x=j(B+"/servicios/buscadorSorteos?game_id=LNAC&celebrados=false&fechaInicioInclusiva=20261222&fechaFinInclusiva=20261222")
-          print('NADAL26',json.dumps(x,ensure_ascii=False)[:3000])
-          print('JS',g(B+'/f/loterias/estaticos/js/ventas_y_consignacion.js')[:200])
-          t=g(B+'/f/loterias/estaticos/js/ventas_y_consignacion.js'); print('URLS',sorted(set(re.findall(r'["\'`]([^"\'`\s]*servicios[^"\'`\s]*)',html.unescape(t)))))
+          import time
+          def pv(t): return [html.unescape(x).strip() for x in re.findall(r'Punto de Venta:\s*<a[^>]*>([^<]+)</a>',t,re.I)]
+          def g0(u):
+              return subprocess.run(['google-chrome','--no-sandbox','--headless=new','--disable-gpu','--disable-blink-features=AutomationControlled','--user-agent='+UA,'--dump-dom',u],capture_output=True,text=True,timeout=70).stdout
+          N="-premio-de-loteria-nacional-del-sorteo-extraordinario-de-navidad-del-22-de-diciembre-de-2026"
+          d=j(B+"/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva=20261217&fechaFinInclusiva=20261222")
+          us=[]
+          for s in (d if isinstance(d,list) else []):
+              r=s.get('contenidosRelacionados') or {}
+              print('SORTEIG',s['fecha_sorteo'],s['nombre'],'PV',json.dumps(r.get('puntosDeVenta'),ensure_ascii=False)[:300])
+              for n in r.get('noticias',[]): print('  -',n.get('tituloContenido'),n.get('urlContenido')); us.append(n.get('urlContenido'))
+              for n in r.get('documentos') or []: print('  DOC',n.get('tituloContenido'),n.get('urlContenido'))
+          d=j(B+"/servicios/buscadorSorteos?game_id=EMIL&celebrados=true&fechaInicioInclusiva=20261218&fechaFinInclusiva=20261218")
+          if isinstance(d,list) and d: us+=[n.get('urlContenido') for n in ((d[0].get('millon') or {}).get('contenidosRelacionados') or {}).get('noticias',[])]
+          first=True
+          for u in [u for u in us if u and u.startswith('/premios/')]:
+              a=g0(B+'/es'+u); b=g(B+'/es'+u)
+              print('PAG',u); print('  rapid',len(a),len(pv(a)),'| lent',len(b),len(pv(b)),'GIRONA',[x for x in pv(b) if 'GIRONA' in x.upper()])
+              for m in list(re.finditer(r'punto[s]? de venta',b,re.I))[:4]: print('   CTX',repr(b[max(0,m.start()-150):m.end()+350]))
+              if first and not pv(b):
+                  T=txt(b); k=T.find('Último acceso'); print('   TEXT',T[k:k+1800]); first=False
           P
           python3 d.py
