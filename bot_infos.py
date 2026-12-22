@@ -40,6 +40,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import agenda_aguait   # 28.11.2026: actes de l'agenda de L'Aguait
+import retinguts       # 22.12.2026: fre d'avisos del bot d'alertes
 
 TZ = ZoneInfo("Europe/Madrid")
 TAULER = "latdg/tauler"
@@ -771,6 +772,8 @@ class Bot:
         self.tg.respon_boto(q["id"])
         if op.startswith("ag_"):   # 28.11.2026: agenda de L'Aguait
             return agenda_aguait.boto(self, acc, missatge_id, text_original, modifica)
+        if op.startswith("ret_"):   # 22.12.2026: fre d'avisos
+            return retinguts.boto(self, acc, missatge_id, text_original)
         if op == "descarta":
             acc["fet"] = True
             return self.tg.edita(missatge_id, text_original + "\n\n✖️ Descartat.")
@@ -985,6 +988,10 @@ class Bot:
                     agenda_aguait.ronda(self, modifica, log)
                 except Exception as e:
                     log("⚠️ agenda de L'Aguait:", type(e).__name__, str(e)[:100])
+                try:   # 22.12.2026: fre d'avisos del bot d'alertes
+                    retinguts.ronda(self)
+                except Exception as e:
+                    log("⚠️ fre d'avisos:", type(e).__name__, str(e)[:100])
                 self.desa_estat()
                 errors = 0
             except Exception as e:
@@ -1031,6 +1038,7 @@ def proves():
     assert nom_rival_public("VILOBI FUTBOL CLUB A") == "Vilobí Futbol Club A"
     assert nom_camp_public("CAMP DE FUTBOL MPAL. DE LA BISBAL D'EMPORDA") == "Camp de Futbol Pere Plaja de la Bisbal"
     agenda_aguait.proves()
+    retinguts.proves()
     print("Proves: totes bé.")
 
 
