@@ -360,6 +360,9 @@ if (Test-Path $FitxerVistos) {
 $inici = (Get-Date).AddDays(-$DiesEnrere).ToString("yyyyMMdd")
 $fi    = (Get-Date).ToString("yyyyMMdd")
 $revisats = 0
+# CANVI 22.12.2026: sorteigs de la Loteria Nacional ja fets dels quals la web oficial
+# encara no publica on s'han venut els premis (el panell no ha de dir "cap premi").
+$pendents = @()
 $avisats  = 0
 
 Registrar ("=== Revisio de loteries (" + $inici + " - " + $fi + ")" + $(if ($Prova) { " [PROVA]" } else { "" }) + " ===")
@@ -376,6 +379,23 @@ foreach ($id in $Jocs.Keys) {
   }
 
   $ambPremi = 0
+
+  if ($id -eq "LNAC") {
+    try {
+      foreach ($s in @(ObtenirJson ($url -replace "celebrados=true", "celebrados=false"))) {
+        if ($s.fecha_sorteo -and ([datetime]$s.fecha_sorteo) -lt (Get-Date)) { $pendents += ([datetime]$s.fecha_sorteo) }
+      }
+    } catch {
+      Registrar ("  " + $nomJoc + ": no s'han pogut mirar els sorteigs pendents (" + $_.Exception.Message + ")")
+    }
+    foreach ($s in $sorteigs) {
+      if (-not $s.fecha_sorteo) { continue }
+      $premis = @($s.contenidosRelacionados.noticias | Where-Object { $_ -and $_.tituloRelacion -like "Premio*" })
+      if ($premis.Count -eq 0 -or @($premis | Where-Object { -not $_.urlContenido }).Count -gt 0) {
+        $pendents += ([datetime]$s.fecha_sorteo)
+      }
+    }
+  }
 
   foreach ($s in $sorteigs) {
     if (-not $s.contenidosRelacionados) { continue }
@@ -403,6 +423,7 @@ foreach ($id in $Jocs.Keys) {
       # Si la pàgina encara no té els punts de venda, es tornarà a mirar el proper dia.
       if ($punts.Count -eq 0) {
         Registrar ("  " + $nomJoc + " | " + $n.tituloContenido + " | encara sense punts de venda")
+        if ($id -eq "LNAC" -and $s.fecha_sorteo) { $pendents += ([datetime]$s.fecha_sorteo) }
         continue
       }
 
@@ -440,6 +461,11 @@ foreach ($id in $Jocs.Keys) {
   }
 
   Registrar ("  " + $nomJoc + ": " + $sorteigs.Count + " sorteigs, " + $ambPremi + " premis grossos")
+
+  if ($id -eq "LNAC" -and $pendents.Count -gt 0) {
+    $pendents = @($pendents | Sort-Object | ForEach-Object { $_.ToString("dd.MM.yyyy") } | Select-Object -Unique)
+    Registrar ("  " + $nomJoc + ": PENDENT de publicar els punts de venda: " + ($pendents -join ", "))
+  }
 }
 
 # -----------------------------------------------------------------------------
@@ -611,8 +637,12 @@ if (-not $Prova) {
   if ($log.Count -gt 2000) { $log | Select-Object -Last 2000 | Set-Content -Path $FitxerLog -Encoding UTF8 }
 
   # Canvi 19.10.2026: hora de la revisió al panell, també sense avisos.
+  $nota = "Revisat: cap premi ni notícia de la zona."
+  if ($pendents.Count -gt 0) {
+    $nota = "Revisat: cap premi ni notícia de la zona en el que ja s'ha publicat. Loteria Nacional: la web oficial encara no diu on s'han venut els premis (sorteig: " + ($pendents -join ", ") + ")."
+  }
   if (Get-Command Marcar-RevisatAlPanell -ErrorAction SilentlyContinue) {
-    Marcar-RevisatAlPanell -Fitxer "loteries.json" -Titol "Loteries" -SenseAvisos "Revisat: cap premi ni notícia de la zona."
+    Marcar-RevisatAlPanell -Fitxer "loteries.json" -Titol "Loteries" -SenseAvisos $nota
   }
 }
 
