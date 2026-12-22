@@ -383,6 +383,7 @@ foreach ($id in $Jocs.Keys) {
   if ($id -eq "LNAC") {
     try {
       foreach ($s in @(ObtenirJson ($url -replace "celebrados=true", "celebrados=false"))) {
+        if (@($sorteigs | ForEach-Object { $_.id_sorteo }) -contains $s.id_sorteo) { continue }   # ja publicat
         if ($s.fecha_sorteo -and ([datetime]$s.fecha_sorteo) -lt (Get-Date)) { $pendents += ([datetime]$s.fecha_sorteo) }
       }
     } catch {
