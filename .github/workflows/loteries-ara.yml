@@ -6,28 +6,40 @@ permissions:
 jobs:
   diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      TZ: Europe/Madrid
+    timeout-minutes: 12
     steps:
       - name: Diagnosi
         run: |
-          V=$(google-chrome --version | grep -oE '[0-9]+(\.[0-9]+)+')
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$V Safari/537.36 Edg/$V"
-          g() { timeout 60 google-chrome --no-sandbox --headless=new --disable-gpu --disable-blink-features=AutomationControlled --user-agent="$UA" --dump-dom "$1" 2>/dev/null || true; }
-          B=https://www.loteriasyapuestas.es
-          g "$B/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva=20261215&fechaFinInclusiva=20261222" > a.html
-          python3 - <<'P'
-          import re,html,json
-          t=open('a.html').read(); m=re.search(r'<pre[^>]*>([\s\S]*?)</pre>',t)
-          d=json.loads(html.unescape(m.group(1))) if m else []
-          print('N',len(d), '' if m else t[:500])
-          for s in d:
-              print('SORTEIG',s.get('fecha_sorteo'),s.get('id_sorteo'),s.get('nombre'),sorted(s))
-              print('REL',json.dumps(s.get('contenidosRelacionados'),ensure_ascii=False)[:2500])
-              print('TOT',json.dumps(s,ensure_ascii=False)[:2500])
+          cat > d.py <<'P'
+          import re,html,json,subprocess
+          V=re.search(r'[\d.]+\d',subprocess.run(['google-chrome','--version'],capture_output=True,text=True).stdout).group(0)
+          UA=f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{V} Safari/537.36 Edg/{V}"
+          B="https://www.loteriasyapuestas.es"
+          def g(u):
+              try: return subprocess.run(['google-chrome','--no-sandbox','--headless=new','--disable-gpu','--disable-blink-features=AutomationControlled','--user-agent='+UA,'--virtual-time-budget=15000','--dump-dom',u],capture_output=True,text=True,timeout=70).stdout
+              except Exception as e: return str(e)
+          def j(u):
+              t=g(u); m=re.search(r'<pre[^>]*>([\s\S]*?)</pre>',t)
+              try: return json.loads(html.unescape(m.group(1)))
+              except Exception: return t[:300]
+          def txt(t):
+              t=re.sub(r'<script[\s\S]*?</script>|<style[\s\S]*?</style>',' ',t); return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',t)))
+          print('N inici')
+          d=j(B+"/servicios/buscadorSorteos?game_id=LNAC&celebrados=true&fechaInicioInclusiva=20261015&fechaFinInclusiva=20261222")
+          if isinstance(d,list):
+              for s in d:
+                  r=(s.get('contenidosRelacionados') or {})
+                  print(s['fecha_sorteo'],s['id_sorteo'],s['nombre'],'V',s.get('mostrarVentas'),[n.get('urlContenido') for n in r.get('noticias',[]) if 'remio Auto' in (n.get('tituloRelacion') or '')], len(r.get('puntosDeVenta') or []))
+          else: print(d)
+          for q in ["buscadorSorteos?game_id=LNAC&celebrados=false&fechaInicioInclusiva=20261220&fechaFinInclusiva=20261224","proximosv3?game_id=LNAC&num=3"]:
+              x=j(B+"/servicios/"+q); print('Q',q, [(s.get('fecha_sorteo') or s.get('fecha'),s.get('id_sorteo') or s.get('cdc'),s.get('nombre'),s.get('estado')) for s in x][:4] if isinstance(x,list) else x)
+          for i in ["1331909101","1331909102"]:
+              t=g(B+"/es/loteria%2Dnacional/ventas?drawId="+i); T=txt(t); k=T.lower().find('venta')
+              print('VENTAS',i,len(t),re.findall(r'<title>([^<]*)',t)[:1]); print(T[:200],'...',T[max(0,k-200):k+2500])
+              print('SERVEIS',sorted(set(re.findall(r'/servicios/[A-Za-z0-9_/?=&%.-]+',t)))[:30])
+              print('JS',[u for u in re.findall(r'src="([^"]+\.js[^"]*)"',t)][:25])
+          t=g(B+"/es/loteria-nacional/resultados/loteria-nacional-premios-mayores-del-sorteo-del-17-de-diciembre-de-2026")
+          print('NOTA',len(t)); T=txt(t); k=T.find('12714'); print(T[max(0,k-300):k+2000])
+          t=g(B+"/es"); print('HOME',sorted(set(u for u in re.findall(r'href="([^"]+)"',t) if re.search('avidad',u)))[:20])
           P
-          for p in resultados/loteria-nacional resultados/loteria-navidad loteria-navidad; do
-            echo "--- $p"; g "$B/es/$p" > n.html; wc -c n.html; grep -oE '<title>[^<]*' n.html | head -2
-            grep -oE '(href|src)="[^"]*(premio|venta|avidad)[^"]*"' n.html | sort -u | head -40 || true
-          done
+          python3 d.py
