@@ -412,9 +412,18 @@ foreach ($id in $Jocs.Keys) {
       if (-not $Prova -and ($vistos -contains $urlPremi)) { continue }
 
       try {
-        $punts = @(PuntsDeVenda (Obtenir $urlPremi))
+        # CANVI 22.12.2026: de vegades la web torna una pàgina gairebé buida (uns 200
+        # caràcters, quan les bones en tenen més de 100.000): es torna a demanar.
+        $pagina = Obtenir $urlPremi
+        for ($intent = 1; $intent -le 3 -and $pagina.Length -lt 5000; $intent++) {
+          Start-Sleep -Seconds (5 * $intent)
+          $pagina = Obtenir $urlPremi
+        }
+        if ($pagina.Length -lt 5000) { throw "la web ha tornat una pàgina buida" }
+        $punts = @(PuntsDeVenda $pagina)
       } catch {
         Registrar ("  " + $nomJoc + ": no s'ha pogut obrir " + $urlPremi + " (" + $_.Exception.Message + ")")
+        if ($id -eq "LNAC" -and $s.fecha_sorteo) { $pendents += ([datetime]$s.fecha_sorteo) }
         continue
       }
 
@@ -639,7 +648,7 @@ if (-not $Prova) {
   # Canvi 19.10.2026: hora de la revisió al panell, també sense avisos.
   $nota = "Revisat: cap premi ni notícia de la zona."
   if ($pendents.Count -gt 0) {
-    $nota = "Revisat: cap premi ni notícia de la zona en el que ja s'ha publicat. Loteria Nacional: la web oficial encara no diu on s'han venut els premis (sorteig: " + ($pendents -join ", ") + ")."
+    $nota = "Revisat: cap premi ni notícia de la zona en el que ja s'ha publicat. Loteria Nacional: encara no s'ha pogut llegir a la web oficial on s'han venut els premis (sorteig: " + ($pendents -join ", ") + ")."
   }
   if (Get-Command Marcar-RevisatAlPanell -ErrorAction SilentlyContinue) {
     Marcar-RevisatAlPanell -Fitxer "loteries.json" -Titol "Loteries" -SenseAvisos $nota
