@@ -292,6 +292,24 @@ function crear(magatzem, opcions) {
         r = JSON.parse(fill.stdout)[0];
         resultat[i] = r;
       }
+      // 24.12.2026: els taulers d'eadministracio.cat (Forallac i Consell Comarcal)
+      // a estones no contesten al Worker (HTTP 522). Si els tres intents han fallat,
+      // es llegeixen directament, sense Worker (com a molt, 40 s d'espera).
+      const origen = peticions[i].lector.origen;
+      if (r && r.ok && r.status >= 500 && /^https:\/\/[a-z0-9-]+\.eadministracio\.cat\//i.test(origen)) {
+        const directe = Object.assign({}, peticions[i], { url: origen });
+        const fill = spawnSync(process.execPath, [path.join(__dirname, "fetch.mjs")], {
+          input: JSON.stringify([directe]), maxBuffer: 512 * 1024 * 1024, timeout: 40000, encoding: "utf8"
+        });
+        estadistiques.peticions++;
+        if (fill.status === 0) {
+          const d = JSON.parse(fill.stdout)[0];
+          if (d && d.ok && d.status === 200) {
+            resultat[i] = d;
+            registre("Lector: " + new URL(origen).hostname + " llegit directament (el Worker no hi arribava: " + r.status + ").");
+          }
+        }
+      }
     });
     // 03.12.2026: enllaços de translate.goog -> adreça original.
     resultat.forEach((r, i) => {
