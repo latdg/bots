@@ -67,10 +67,19 @@ async function una(p) {
 // error). 21.10.2026: les dades obertes de la Generalitat tallen (ECONNRESET)
 // algunes de les consultes simultànies de la contractació; un sol reintent no
 // n'hi havia prou.
+// 28.12.2026: els fitxers de dades de GitHub (raw.githubusercontent.com) de
+// vegades tornen un 503 passatger (recordatori del sots-25, butlletins): les
+// lectures (GET) que hi tornen 429 o 5xx també es repeteixen.
+const GITHUB_RAW = /^https:\/\/raw\.githubusercontent\.com\//i;
+function passatgerGitHub(p, r) {
+  return r.ok && (r.status === 429 || r.status >= 500) &&
+    (p.method || "GET").toUpperCase() === "GET" && GITHUB_RAW.test(p.url);
+}
 async function ambReintent(p) {
   let r = await una(p);
   for (const espera of [3000, 8000, 15000]) {
-    if (r.ok || !/CONNECT_TIMEOUT|ECONNRESET|ETIMEDOUT|EAI_AGAIN|SOCKET|aborted|other side closed/i.test(r.error)) return r;
+    const tallada = !r.ok && /CONNECT_TIMEOUT|ECONNRESET|ETIMEDOUT|EAI_AGAIN|SOCKET|aborted|other side closed/i.test(r.error);
+    if (!tallada && !passatgerGitHub(p, r)) return r;
     await new Promise(res => setTimeout(res, espera + Math.random() * 2000));
     r = await una(p);
   }
